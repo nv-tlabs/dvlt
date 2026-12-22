@@ -18,6 +18,7 @@ import torch
 from accelerate import PartialState
 from torch import nn
 
+from dvlt.model import base as base_mod
 from dvlt.model.base import Model
 from tests.utils.fixtures import MockModel, MockModule
 
@@ -209,7 +210,7 @@ def test_save_load_functionality():
         model_file = os.path.join(save_path, "model.pt")
         assert os.path.exists(model_file) and os.path.isfile(model_file)
 
-        # Test loading
+        # Test loading from directory and direct file path
         module2 = MockModule(input_size=10, hidden_size=5)
         assert not torch.equal(original_weights["layer1.weight"], module2.model.layer1.weight)
 
@@ -219,6 +220,28 @@ def test_save_load_functionality():
         for name, original_weight in original_weights.items():
             loaded_weight = dict(module2.model.named_parameters())[name]
             assert torch.equal(original_weight, loaded_weight)
+
+        module3 = MockModule(input_size=10, hidden_size=5)
+        module3.load_pretrained(model_file)
+        for name, original_weight in original_weights.items():
+            loaded_weight = dict(module3.model.named_parameters())[name]
+            assert torch.equal(original_weight, loaded_weight)
+
+
+def test_load_pretrained_does_not_treat_windows_drive_path_as_url(monkeypatch):
+    """Windows drive-letter paths (e.g. C:\\...) must not be misclassified as HTTP URLs."""
+    download_mock = Mock()
+    monkeypatch.setattr(base_mod, "download_file_from_url", download_mock)
+    monkeypatch.setattr(
+        base_mod,
+        "hf_hub_download",
+        Mock(side_effect=RuntimeError("not a hub repo")),
+    )
+
+    module = MockModule(input_size=10, hidden_size=5)
+    with pytest.raises(ValueError, match="Hugging Face Hub"):
+        module.load_pretrained(r"C:\nonexistent\checkpoint\model.pt")
+    download_mock.assert_not_called()
 
 
 # Combined parameter utility tests

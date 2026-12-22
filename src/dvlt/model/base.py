@@ -204,7 +204,9 @@ class Module(ABC):
             self.model_file = model_file
 
         # Parse the input to determine if it's a local file, directory, URL, or Hub model ID
-        is_url = bool(urllib.parse.urlparse(pretrained_model_name_or_path).scheme)
+        parsed_url = urllib.parse.urlparse(pretrained_model_name_or_path)
+        is_url = parsed_url.scheme in ("http", "https") and bool(parsed_url.netloc)
+        tmp_path: Optional[str] = None
 
         if os.path.isfile(pretrained_model_name_or_path):
             # Direct path to a weights file (e.g. .safetensors or .pt)
@@ -348,7 +350,7 @@ class Module(ABC):
         )
 
         # Clean up temporary file if we created one
-        if is_url and os.path.exists(tmp_path):
+        if tmp_path is not None and os.path.exists(tmp_path):
             try:
                 os.unlink(tmp_path)
             except Exception:
